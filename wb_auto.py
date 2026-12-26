@@ -144,6 +144,9 @@ def run_checkin(headers, endpoint):
         return True, {"result": "INACTIVE", "report": "签到活动未开启" + ("（%s）" % name if name else "")}
 
     if dig(status, "today_checked_in") in (True, 1):
+        if _is_zero_snapshot(status):
+            log("  · 状态接口返回零值快照（streak_days=0 / total_credits=0），判定为服务端瞬时不一致，重查取真实值")
+            status = _refetch_status(headers, endpoint) or status
         return True, {"result": "ALREADY", "report": _fmt_already(status)}
 
     ccode, cbody = post(endpoint + "/v2/billing/meter/daily-checkin", headers)
@@ -210,6 +213,40 @@ def _fmt_already(status, via="今日已签过"):
     if dig(status, "total_credits") is not None:
         parts.append("累计 %s 积分" % dig(status, "total_credits"))
     return "%s（%s）" % (via, "，".join(parts)) if parts else via
+
+
+def _is_zero_snapshot(status):
+    """判断是否为服务端瞬时零值快照。
+
+    服务端偶发返回 streak_days=0 / total_credits=0，而 today_checked_in 与
+    today_credit 正常。这是已知的接口口径问题（2026-12-10 实测确认），不应
+    直接把 0 当作真实连击与累计积分上报。
+    """
+    streak = dig(status, "streak_days")
+    total = dig(status, "total_credits")
+    if streak is None and total is None:
+        return False
+    return as_int(streak, 0) == 0 and as_int(total, 0) == 0
+
+
+def _refetch_status(headers, endpoint, tries=3, wait=20):
+    """零值快照时按间隔重查状态接口，取回真实连击与累计积分。
+
+    实测：立即连续重查仍为 0，但间隔 20 秒以上重查即可恢复真实值。
+    """
+    status = {}
+    for attempt in range(tries):
+        if attempt:
+            log("  · 检测到零值快照，%ds 后重查状态接口（%d/%d）" % (wait, attempt + 1, tries))
+            time.sleep(wait)
+        scode, sbody = post(endpoint + "/v2/billing/meter/checkin-activity-status", headers)
+        if not (200 <= scode < 300):
+            continue
+        fresh = unwrap(sbody)
+        status = fresh
+        if not _is_zero_snapshot(fresh):
+            return fresh
+    return status
 
 
 # ---------------------------------------------------------------- 猫猫
