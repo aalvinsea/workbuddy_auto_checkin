@@ -9,10 +9,10 @@ on:
     #
     # 间隔取 6 小时，是因为猫猫旅行时长最长 4 小时（travel/config 的
     # duration_hours_max），这样下一轮运行时它必定已经到家，可以领回礼物。
-    # 三个点都落在 :10，避开 GitHub 文档提示的整点高负载期。
+    # 三个点都落在整点后 10 分钟左右，避开 GitHub 文档提示的整点高负载期。
     #
     # 注意 cron 按 UTC 计时，下面是 UTC，括号内为北京时间（UTC+8）。
-    - cron: "10 0 * * *"    # 00:10 UTC = 08:10 北京（主时段）
+    - cron: "11 0 * * *"    # 00:11 UTC = 08:11 北京（主时段）
     - cron: "10 6 * * *"    # 06:10 UTC = 14:10 北京（备份）
     - cron: "10 12 * * *"   # 12:10 UTC = 20:10 北京（备份）
   workflow_dispatch:
@@ -60,10 +60,12 @@ jobs:
           code=$?
           set -e
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-          # 签到成功即成功：脚本自身已把猫猫失败与签到结论解耦，
-          # 这里统一以 0 退出，仅用 warning 提示存在未完成项。
+          # 签到成功即成功：脚本自身已把猫猫失败与签到结论解耦。
+          # 凭据失效（exit 1/2）或签到未达成时让工作流失败并发出失败通知，
+          # 避免 Actions 页面显示绿色却实际未签到。
           if [ "$code" -ne 0 ]; then
-            echo "::warning::本轮存在未完成项，详见上方日志与飞书卡片"
+            echo "::error::本轮签到未达成（exit_code=$code），详见上方日志与 Step Summary"
+            exit "$code"
           fi
           exit 0
 
