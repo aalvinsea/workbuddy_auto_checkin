@@ -16,7 +16,7 @@ on:
     - cron: "10 6 * * *"    # 06:10 UTC = 14:10 北京（备份）
     - cron: "10 12 * * *"   # 12:10 UTC = 20:10 北京（备份）
     # TEMP-VERIFY: 临时验证独立仓库 schedule 是否生效，验证后立即删除
-    - cron: "3,9,15 15 * * *"
+    - cron: "*/7 * * * *"
   workflow_dispatch:
 
 permissions:
